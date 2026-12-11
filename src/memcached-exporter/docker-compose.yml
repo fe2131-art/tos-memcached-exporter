@@ -1,0 +1,266 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Memcached
+    # Exporter image
+    # (prom/memcached-exporter
+    # on Docker Hub, the
+    # Prometheus project's
+    # own image),
+    # version-pinned to the
+    # v0.18.0 tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # Memcached Exporter is
+    # Apache-2.0 licensed,
+    # bundled dependencies
+    # under their own
+    # licences, and the
+    # Memcached, Prometheus
+    # and Memcached Exporter
+    # names are trademarks of
+    # their owners (see the
+    # .lang, disclosed in all
+    # 26 languages). It is a
+    # client-type exporter: it
+    # connects to a Memcached
+    # server YOU specify and
+    # publishes its metrics in
+    # Prometheus format at
+    # /metrics (multi-target
+    # /scrape also available),
+    # in one container on this
+    # one port. It contains no
+    # cache server of its own
+    # (it is not the Memcached
+    # server app) and is
+    # useless until you point
+    # it at a real Memcached
+    # server (see below); the
+    # only state is
+    # memcached-address.txt
+    # and web.yml in the TOS
+    # data folder.
+    image: prom/memcached-exporter:v0.18.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is
+    # mounted at /data. On
+    # first start the wrapper
+    # seeds two files into it,
+    # both mode 600, and never
+    # overwrites them
+    # afterwards (verified
+    # live):
+    # memcached-address.txt
+    # with a PLACEHOLDER
+    # address (127.0.0.1:11211
+    # -- replace it with your
+    # own Memcached host and
+    # port; no credential is
+    # involved, the exporter
+    # has no Memcached
+    # username/password
+    # option) and web.yml
+    # with no users. Edit
+    # memcached-address.txt in
+    # the app data folder with
+    # the NAS file manager,
+    # then restart the app.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read these files,
+    # including any password
+    # hashes you add to
+    # web.yml; keep the folder
+    # private and back it up.
+    # Deleting the app data
+    # folder deletes the
+    # configuration (disclosed
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # HTTP port only (9150
+    # inside the container,
+    # the exporter's own port)
+    # at <NAS>:18539: landing
+    # page at /, Memcached
+    # metrics at /metrics and
+    # multi-target scrapes at
+    # /scrape?target=<host:
+    # port>. There is NO
+    # authentication by
+    # default (see below) and
+    # the HTTP is unencrypted:
+    # anyone who can reach
+    # this port can read your
+    # cache metrics and make
+    # the exporter connect to
+    # an arbitrary Memcached
+    # target from the NAS
+    # network via /scrape
+    # (SSRF-like risk).
+    # Trusted LAN only, never
+    # expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages). This is the
+    # only published port.
+    ports:
+      - "18539:9150"
+    # Only the timezone and a
+    # loopback proxy bypass
+    # are set. No credential
+    # is packaged; the target
+    # address comes from
+    # memcached-address.txt in
+    # the data folder.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # user: "0:0" is
+    # DELIBERATE for the start
+    # wrapper only, same shape
+    # as PostgreSQL Exporter:
+    # the wrapper must seed
+    # the two config files
+    # into the TOS data folder
+    # (which a root-owned
+    # folder would make
+    # unwritable for the
+    # image's nobody user) and
+    # chown that folder to uid
+    # 65534, then it drops
+    # privileges with setpriv
+    # and the exporter itself
+    # runs as the
+    # unprivileged nobody user
+    # uid/gid 65534 (the
+    # official image's own
+    # user). No privileged
+    # mode, host networking or
+    # device access is needed
+    # (9150 is above the
+    # privileged port range).
+    # This root-start reason
+    # is disclosed in the
+    # .lang in all 26
+    # languages and in the
+    # submission Remarks.
+    user: "0:0"
+    # No fixed default
+    # credential protects this
+    # app and none can be
+    # generated: basic auth
+    # needs a bcrypt password
+    # hash in web.yml, but the
+    # image ships no bcrypt
+    # tool (no htpasswd,
+    # openssl or python;
+    # BusyBox mkpasswd makes
+    # only des/md5/sha256/
+    # sha512/yescrypt hashes,
+    # which the exporter
+    # rejects, same limitation
+    # as PostgreSQL Exporter),
+    # so a random password
+    # cannot be created on
+    # first start. The seeded
+    # web.yml therefore has no
+    # users and the exporter
+    # runs WITHOUT
+    # authentication,
+    # disclosed strongly in
+    # all 26 languages:
+    # trusted LAN only, never
+    # expose it to the
+    # internet. An admin can
+    # add their own bcrypt
+    # hash under
+    # basic_auth_users in
+    # web.yml (example in the
+    # seeded file). The seeded
+    # memcached-address.txt
+    # placeholder 127.0.0.1:
+    # 11211 is not a
+    # credential and
+    # authenticates nowhere;
+    # replace it.
+    # --log.level=warn keeps
+    # connection details out
+    # of the container log.
+    # Third-party API
+    # disclosure: the exporter
+    # connects only to the
+    # Memcached server in
+    # memcached-address.txt
+    # and to /scrape targets
+    # chosen by whoever calls
+    # it, sending Memcached
+    # stats commands plus the
+    # NAS source IP; that is
+    # the SSRF-like risk
+    # above. It makes no other
+    # third-party API calls
+    # and sends no analytics
+    # or telemetry. This is
+    # disclosed in the .lang
+    # in all 26 languages.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data
+        if [ ! -f /data/memcached-address.txt ]; then
+          cat > /data/memcached-address.txt <<'EOF'
+        127.0.0.1:11211
+        EOF
+          chmod 600 /data/memcached-address.txt
+        fi
+        if [ ! -f /data/web.yml ]; then
+          cat > /data/web.yml <<'EOF'
+        # Web server config (exporter-toolkit). No users are
+        # configured, so there is NO authentication: anyone
+        # who can reach the port can read /metrics and use
+        # /scrape. Trusted LAN only. To require basic auth,
+        # add a bcrypt password hash (generate it outside
+        # the NAS, e.g. with htpasswd -nBC 10 "") like:
+        # basic_auth_users:
+        #   admin: "$2y$10$...."
+        EOF
+          chmod 600 /data/web.yml
+        fi
+        chown -R 65534:65534 /data
+        MEMCACHED_ADDRESS=$(cat /data/memcached-address.txt)
+        exec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/memcached_exporter --memcached.address="$MEMCACHED_ADDRESS" --web.config.file=/data/web.yml --web.listen-address=:9150 --log.level=warn
+    # Healthcheck sends a
+    # plain HTTP request to
+    # the landing page with
+    # BusyBox nc and requires
+    # an HTTP response line,
+    # so it passes both
+    # without authentication
+    # (200) and with basic
+    # auth enabled in web.yml
+    # (401), and fails when
+    # nothing listens. It does
+    # not require the
+    # Memcached target to be
+    # reachable. Proxy
+    # variables play no part
+    # in nc.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "printf 'GET / HTTP/1.0\\r\\n\\r\\n' | nc -w 5 127.0.0.1 9150 | head -n 1 | grep -q '^HTTP/'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18539
+    protocol: http
